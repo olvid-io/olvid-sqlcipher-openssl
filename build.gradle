@@ -1,0 +1,132 @@
+buildscript {
+    repositories {
+        google()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.5.3'
+    }
+}
+
+plugins {
+    id 'maven-publish'
+    id 'signing'
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'io.olvid.messenger.sqlcipher'
+
+    compileSdkVersion 37
+
+    defaultConfig {
+        minSdkVersion 26
+        // keep rules from the SQLCipher AAR (JNI classes and native methods), extracted by the build script
+        consumerProguardFiles 'libs/proguard.txt'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            shrinkResources = false
+        }
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['libs/jni']
+        }
+    }
+
+    packagingOptions {
+        exclude 'META-INF/NOTICE'
+        exclude 'META-INF/LICENSE'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    publishing {
+        singleVariant('release')
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation files('libs/classes.jar')
+}
+
+def cred = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    cred.load(new FileInputStream(localPropertiesFile))
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            release(MavenPublication) {
+                from components.release
+
+                groupId = 'io.olvid.messenger'
+                artifactId = project.name
+                version = '4.19.1'
+
+                pom {
+                    name = 'Olvid SQLCipher with OpenSSL'
+                    description = 'Rebuild of SQLCipher for Android using OpenSSL as the underlying cryptographic library.'
+                    url = 'https://github.com/olvid-io/olvid-sqlcipher-openssl'
+
+                    scm {
+                        url = 'https://github.com/olvid-io/olvid-sqlcipher-openssl'
+                    }
+
+                    licenses {
+                        license {
+                            name = 'The GNU Affero General Public License, Version 3.0'
+                            url = 'LICENSE'
+                        }
+                    }
+
+                    developers {
+                        developer {
+                            id = 'finiasz'
+                            name = 'Matthieu Finiasz'
+                            email = 'opensource@olvid.io'
+                        }
+                    }
+                }
+            }
+        }
+
+        repositories {
+            maven {
+                name = 'ossrh-staging-api'
+                url = 'https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/'
+                credentials {
+                    // Load values from local.properties
+                    username = cred.getProperty('maven.username')
+                    password = cred.getProperty('maven.password')
+                }
+            }
+        }
+    }
+
+    signing {
+        // Load values from local.properties
+        def signingKeyId = cred.getProperty('signing.key_id')
+        def signingKey = cred.getProperty('signing.key')
+        def signingPassword = cred.getProperty('signing.password')
+
+        useInMemoryPgpKeys(signingKeyId, signingKey, signingPassword)
+
+        sign publishing.publications.release
+    }
+}
